@@ -1,0 +1,11 @@
+node_modules/
+.next/
+dist/
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.local
+*.log
+.DS_Store
