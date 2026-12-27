@@ -1,7 +1,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { Server } from "http";
 import { URL } from "url";
-import { db } from "../config/db";
+import { matches, balls } from "../config/db";
 import Redis from "ioredis";
 
 type Client = {
@@ -39,7 +39,7 @@ export function setupWebSocket(server: Server) {
     });
   }
   const wss = new WebSocketServer({ server, path: "/ws" });
-  wss.on("connection", (socket, request) => {
+  wss.on("connection", async (socket, request) => {
     const url = new URL(request.url || "", "http://localhost");
     const matchId = url.searchParams.get("matchId") || "";
     const rawSince = url.searchParams.get("since");
@@ -49,15 +49,16 @@ export function setupWebSocket(server: Server) {
       socket.close(1008, "matchId is required");
       return;
     }
-    if (!db.prepare("SELECT id FROM matches WHERE id = ?").get(matchId)) {
+    if (!await matches().findOne({ id: matchId }, { projection: { id: 1 } })) {
       socket.close(1008, "Match not found");
       return;
     }
     const client: Client = { socket, matchId, replaying: true, replayQueue: [] };
     clients.add(client);
-    const missed = db.prepare(
-      "SELECT seq, innings, over, ball, runs, wicket, striker, bowler, commentary, timestamp FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC"
-    ).all(matchId, since) as any[];
+    const missed = await balls().find(
+      { match_id: matchId, seq: { $gt: since } },
+      { projection: { _id: 0, match_id: 0 } }
+    ).sort({ seq: 1 }).toArray();
     let previousSeq = since;
     for (const ball of missed) {
       if (!Number.isInteger((ball as any).seq) || (ball as any).seq <= previousSeq) continue;

@@ -48,55 +48,80 @@ export default function LoginPage() {
 
   return (
     <main className="authPage" id="main-content">
-      <form className="authCard" onSubmit={submit} aria-busy={busy}>
-        <Link className="brand" href="/" aria-label="Go to Krikbuzz Live home">‹ KRIKBUZZ LIVE</Link>
-        <p className="eyebrow">FAN ACCOUNT</p>
-        <h1>{mode === "login" ? "Welcome back" : "Join the match"}</h1>
-        <p className="authSubtitle">
-          {mode === "login"
-            ? "Log in to predict overs, chat, and ask about the live match."
-            : "Create a fan account. Admin roles are assigned only by the server."}
-        </p>
-
-        {mode === "signup" && (
-          <label>
-            Name
-            <input name="name" autoComplete="name" value={name}
-              onChange={(event) => setName(event.target.value)} required maxLength={100} />
-          </label>
-        )}
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="email" value={email}
-            onChange={(event) => setEmail(event.target.value)} required maxLength={254} />
-        </label>
-        <label>
-          Password
-          <div className="passwordField">
-            <input name="password" type={showPassword ? "text" : "password"}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password} onChange={(event) => setPassword(event.target.value)}
-              minLength={6} required />
-            <button type="button" className="passwordToggle"
-              onClick={() => setShowPassword((visible) => !visible)}
-              aria-label={showPassword ? "Hide password" : "Show password"}>
-              {showPassword ? "Hide" : "Show"}
-            </button>
+      <section className="authShell" aria-label={mode === "login" ? "Log in" : "Create account"}>
+        <aside className="authVisual">
+          <Link className="authBrand" href="/" aria-label="Go to Krikbuzz Live home">
+            <span className="brandMark">K</span>
+            <span>KRIKBUZZ <b>LIVE</b></span>
+          </Link>
+          <div className="authMatchPreview">
+            <span className="liveTag">LIVE</span>
+            <p>INDIA <b>vs</b> AUSTRALIA</p>
+            <strong>265<span>/9</span></strong>
+            <small>20.0 OVERS · CRR 13.25</small>
           </div>
-        </label>
+          <blockquote>“The match is better when every fan is part of it.”</blockquote>
+        </aside>
 
-        {error && <p className="authError" role="alert">{error}</p>}
-        <button className="primary authSubmit" disabled={busy}>
-          {busy ? "Please wait..." : mode === "login" ? "Log in" : "Create fan account"}
-        </button>
-        <button type="button" className="textButton" disabled={busy}
-          onClick={() => {
-            setError("");
-            setMode((current) => current === "login" ? "signup" : "login");
-          }}>
-          {mode === "login" ? "New fan? Create account" : "Already have an account? Log in"}
-        </button>
-      </form>
+        <form className="authCard" onSubmit={submit} aria-busy={busy}>
+          <div className="authMobileBrand">
+            <Link className="authBrand" href="/" aria-label="Go to Krikbuzz Live home">
+              <span className="brandMark">K</span><span>KRIKBUZZ <b>LIVE</b></span>
+            </Link>
+          </div>
+          <p className="eyebrow">FAN ACCOUNT</p>
+          <h1>{mode === "login" ? "Welcome back" : "Join the match"}</h1>
+          <p className="authSubtitle">
+            {mode === "login"
+              ? "Log in to predict overs, chat with fans and follow every delivery."
+              : "Create your free fan account and start predicting live match action."}
+          </p>
+
+          <div className="authTabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" role="tab" aria-selected={mode === "login"} className={mode === "login" ? "active" : ""} onClick={() => { setError(""); setMode("login"); }}>Log in</button>
+            <button type="button" role="tab" aria-selected={mode === "signup"} className={mode === "signup" ? "active" : ""} onClick={() => { setError(""); setMode("signup"); }}>Sign up</button>
+          </div>
+
+          {mode === "signup" && (
+            <label>
+              Display name
+              <input name="name" placeholder="Enter your name" autoComplete="name" value={name}
+                onChange={(event) => setName(event.target.value)} required maxLength={100} />
+            </label>
+          )}
+          <label>
+            Email address
+            <input name="email" type="email" placeholder="you@example.com" autoComplete="email" value={email}
+              onChange={(event) => setEmail(event.target.value)} required maxLength={254} />
+          </label>
+          <label>
+            Password
+            <div className="passwordField">
+              <input name="password" type={showPassword ? "text" : "password"}
+                placeholder={mode === "login" ? "Enter your password" : "At least 6 characters"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password} onChange={(event) => setPassword(event.target.value)}
+                minLength={6} required />
+              <button type="button" className="passwordToggle"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? "Hide password" : "Show password"}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </label>
+
+          {error && <p className="authError" role="alert">{error}</p>}
+          <button className="primary authSubmit" disabled={busy}>
+            {busy ? <span className="buttonLoading">Please wait...</span> : mode === "login" ? "Log in to match centre" : "Create fan account"}
+          </button>
+          <p className="authSwitch">
+            {mode === "login" ? "New to Krikbuzz?" : "Already have an account?"}
+            <button type="button" disabled={busy} onClick={() => { setError(""); setMode((current) => current === "login" ? "signup" : "login"); }}>
+              {mode === "login" ? "Create account" : "Log in"}
+            </button>
+          </p>
+        </form>
+      </section>
     </main>
   );
 }

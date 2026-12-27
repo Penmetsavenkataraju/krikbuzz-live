@@ -23,7 +23,7 @@ npm run dev
 - Demo match: http://localhost:3000/matches/demo
 - Health: http://localhost:3001/api/health
 
-The backend creates `backend/data/krikbuzz.sqlite` automatically. It seeds a live demo match and an admin account:
+Copy `backend/.env.example` to `backend/.env`, set `MONGODB_URI` to a MongoDB Atlas or local MongoDB connection string, and set `MONGODB_DB_NAME` (default: `krikbuzz`). The backend creates indexes and seeds a live demo match and an admin account:
 - Email: `admin@krikbuzz.live`
 - Password: `admin123` (override with `ADMIN_PASSWORD`)
 
@@ -35,11 +35,12 @@ The demo match starts a ball immediately and then emits one ball every `SIMULATO
 
 Set `REDIS_URL=redis://localhost:6379` on every backend instance. The WebSocket hub publishes ball and chat events through Redis pub/sub, allowing fans connected to different instances to receive the same live events.
 
-Example with two instances and a shared SQLite `DATA_DIR`:
+Example with two instances and the same MongoDB database:
 
 ```powershell
 $env:REDIS_URL="redis://127.0.0.1:6379"
-$env:DATA_DIR="C:\Users\venka\krikbuzz-live\backend\data"
+$env:MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority"
+$env:MONGODB_DB_NAME="krikbuzz"
 $env:INSTANCE_ID="instance-1"
 $env:SIMULATE="true"
 $env:PORT="3001"
@@ -50,7 +51,8 @@ Start the second instance in another terminal:
 
 ```powershell
 $env:REDIS_URL="redis://127.0.0.1:6379"
-$env:DATA_DIR="C:\Users\venka\krikbuzz-live\backend\data"
+$env:MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority"
+$env:MONGODB_DB_NAME="krikbuzz"
 $env:INSTANCE_ID="instance-2"
 $env:SIMULATE="false"
 $env:PORT="3002"

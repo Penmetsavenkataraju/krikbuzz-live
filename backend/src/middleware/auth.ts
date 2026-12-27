@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import { db } from "../config/db";
+import { users } from "../config/db";
 
 export type AuthRequest = Request & {
   user?: { id: number; role: "fan" | "admin"; name: string; email: string };
@@ -15,16 +15,17 @@ export function signToken(user: { id: number; role: string; name: string; email:
   );
 }
 
-export function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Authentication required" });
   }
   try {
     req.user = jwt.verify(header.slice(7), secret()) as AuthRequest["user"];
-    const storedUser = db.prepare(
-      "SELECT id, email, name, role FROM users WHERE id = ?"
-    ).get(req.user?.id) as AuthRequest["user"] | undefined;
+    const storedUser = await users().findOne(
+      { id: req.user?.id },
+      { projection: { id: 1, email: 1, name: 1, role: 1, _id: 0 } }
+    ) as AuthRequest["user"] | null;
     if (!storedUser) return res.status(401).json({ error: "User no longer exists" });
     req.user = storedUser;
     next();

@@ -1,16 +1,16 @@
 import { Router } from "express";
-import { db } from "../config/db";
+import { matches, inningsSummaries } from "../config/db";
 import { getMatchStats } from "../services/stats.service";
 
 export const aiRouter = Router();
 
-aiRouter.post("/:id/ask", (req, res) => {
+aiRouter.post("/:id/ask", async (req, res) => {
   const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
   if (!question) return res.status(400).json({ error: "question is required" });
   const matchId = String(req.params.id);
-  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId) as any;
+  const match = await matches().findOne({ id: matchId });
   if (!match) return res.status(404).json({ error: "Match not found" });
-  const stats = getMatchStats(matchId);
+  const stats = await getMatchStats(matchId);
   const q = question.toLowerCase();
   let answer: string;
   if (
@@ -47,18 +47,14 @@ aiRouter.post("/:id/ask", (req, res) => {
   res.json({ answer });
 });
 
-aiRouter.get("/:id/summary", (req, res) => {
+aiRouter.get("/:id/summary", async (req, res) => {
   const matchId = String(req.params.id);
-  const match = db.prepare("SELECT * FROM matches WHERE id = ?").get(matchId) as any;
+  const match = await matches().findOne({ id: matchId });
   if (!match) return res.status(404).json({ error: "Match not found" });
   const inningsParam = Number(req.query.innings);
   const inningsRow = Number.isInteger(inningsParam) && inningsParam > 0
-    ? db.prepare(
-        "SELECT innings, highlights FROM innings_summaries WHERE match_id = ? AND innings = ?"
-      ).get(matchId, inningsParam) as { innings: number; highlights: string } | undefined
-    : db.prepare(
-        "SELECT innings, highlights FROM innings_summaries WHERE match_id = ? ORDER BY innings DESC LIMIT 1"
-      ).get(matchId) as { innings: number; highlights: string } | undefined;
+    ? await inningsSummaries().findOne({ match_id: matchId, innings: inningsParam })
+    : await inningsSummaries().find({ match_id: matchId }).sort({ innings: -1 }).limit(1).next();
   if (!inningsRow) return res.json({ innings: null, summary: [] });
   let summary: string[] = [];
   try {

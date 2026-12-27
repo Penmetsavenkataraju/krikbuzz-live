@@ -1,40 +1,41 @@
 import { Router } from "express";
-import { db } from "../config/db";
+import { matches, balls } from "../config/db";
 import { requireAdmin } from "../middleware/auth";
 import { getMatchStats, getScore } from "../services/stats.service";
 import { simulateBall } from "../services/simulator.service";
 
 export const matchRouter = Router();
 
-matchRouter.get("/", (_req, res) => {
-  const matches = (db.prepare("SELECT * FROM matches ORDER BY created_at DESC").all() as any[])
-    .map((match) => ({ ...match, score: getScore(match.id) }));
-  res.json({ matches });
+matchRouter.get("/", async (_req, res) => {
+  const rows = await matches().find().sort({ created_at: -1 }).toArray();
+  const result = await Promise.all(rows.map(async (match) => ({ ...match, score: await getScore(match.id) })));
+  res.json({ matches: result });
 });
 
-matchRouter.get("/:id/balls", (req, res) => {
+matchRouter.get("/:id/balls", async (req, res) => {
   const matchId = String(req.params.id);
-  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(matchId);
+  const match = await matches().findOne({ id: matchId }, { projection: { id: 1 } });
   if (!match) return res.status(404).json({ error: "Match not found" });
   const parsedSince = Number(req.query.since);
   const since = req.query.since !== undefined && Number.isInteger(parsedSince) && parsedSince >= 0
     ? parsedSince
     : 0;
-  const balls = db.prepare(
-    "SELECT seq, innings, over, ball, runs, wicket, striker, bowler, commentary, timestamp FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC"
-  ).all(matchId, since);
-  res.json({ balls, score: getScore(matchId) });
+  const rows = await balls().find(
+    { match_id: matchId, seq: { $gt: since } },
+    { projection: { _id: 0, match_id: 0 } }
+  ).sort({ seq: 1 }).toArray();
+  res.json({ balls: rows, score: await getScore(matchId) });
 });
 
-matchRouter.get("/:id/score", (req, res) => {
+matchRouter.get("/:id/score", async (req, res) => {
   const matchId = String(req.params.id);
-  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(matchId);
+  const match = await matches().findOne({ id: matchId }, { projection: { id: 1 } });
   if (!match) return res.status(404).json({ error: "Match not found" });
-  res.json({ score: getScore(matchId) });
+  res.json({ score: await getScore(matchId) });
 });
 
-matchRouter.post("/:id/simulate", requireAdmin, (req, res) => {
-  const ball = simulateBall(String(req.params.id));
+matchRouter.post("/:id/simulate", requireAdmin, async (req, res) => {
+  const ball = await simulateBall(String(req.params.id));
   if (!ball) return res.status(404).json({ error: "Match not found" });
   res.status(201).json({ ball });
 });

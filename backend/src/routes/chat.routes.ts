@@ -1,21 +1,21 @@
 import { Router } from "express";
-import { db } from "../config/db";
+import { matches, chatMessages, users, nextSequence } from "../config/db";
 import { AuthRequest, requireAuth } from "../middleware/auth";
 import { consumeChatSlot } from "../middleware/rateLimit";
 import { broadcastChat } from "../ws/hub";
 import { moderateChatText } from "../services/ai.service";
 
 export const chatRouter = Router();
-chatRouter.get("/:id/chat", (req, res) => {
+chatRouter.get("/:id/chat", async (req, res) => {
   const matchId = String(req.params.id);
-  if (!db.prepare("SELECT id FROM matches WHERE id = ?").get(matchId)) {
+  if (!await matches().findOne({ id: matchId }, { projection: { id: 1 } })) {
     return res.status(404).json({ error: "Match not found" });
   }
-  const messages = db.prepare(`
-    SELECT cm.id, cm.text, cm.created_at AS createdAt, u.name AS user
-    FROM chat_messages cm JOIN users u ON u.id = cm.user_id
-    WHERE cm.match_id = ? ORDER BY cm.id ASC LIMIT 100
-  `).all(matchId);
+  const rows = await chatMessages().find({ match_id: matchId }).sort({ id: 1 }).limit(100).toArray();
+  const messages = await Promise.all(rows.map(async (row) => {
+    const user = await users().findOne({ id: row.user_id }, { projection: { name: 1 } });
+    return { id: row.id, text: row.text, createdAt: row.created_at, user: user?.name || "Unknown" };
+  }));
   res.json({ messages });
 });
 
@@ -24,18 +24,24 @@ chatRouter.post("/:id/chat", requireAuth, async (req: AuthRequest, res) => {
   if (!text) return res.status(400).json({ error: "Chat text is required" });
   if (text.length > 500) return res.status(400).json({ error: "Chat text is too long" });
   const matchId = String(req.params.id);
-  const match = db.prepare("SELECT id FROM matches WHERE id = ?").get(matchId);
+  const match = await matches().findOne({ id: matchId }, { projection: { id: 1 } });
   if (!match) return res.status(404).json({ error: "Match not found" });
   const moderation = await moderateChatText(text);
   if (!moderation.allowed) {
     return res.status(422).json({ error: moderation.reason || "Message blocked by AI moderation" });
   }
   if (!consumeChatSlot(req, res)) return;
-  const result = db.prepare(
-    "INSERT INTO chat_messages (match_id, user_id, text) VALUES (?, ?, ?)"
-  ).run(matchId, req.user!.id, text);
+  const id = await nextSequence("chatMessages");
+  const createdAt = new Date().toISOString();
+  await chatMessages().insertOne({
+    id,
+    match_id: matchId,
+    user_id: req.user!.id,
+    text,
+    created_at: createdAt
+  });
   const message = {
-    id: result.lastInsertRowid,
+    id,
     matchId,
     user: req.user!.name,
     text,

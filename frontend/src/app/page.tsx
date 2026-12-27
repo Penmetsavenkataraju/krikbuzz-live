@@ -29,7 +29,8 @@ export default function HomePage() {
       </header>
       <section className="hero">
         <p className="eyebrow">LIVE MATCH CENTRE</p>
-        <h1>Feel every ball.</h1>
+        <h1>Every ball.<br /><span>Every fan.</span></h1>
+        <p className="heroCopy">Follow live scores, predict the next over and join the match conversation.</p>
       </section>
       {loading && <div className="panel state" role="status" aria-live="polite">Loading live matches...</div>}
       {error && <div className="panel state error" role="alert">{error}</div>}

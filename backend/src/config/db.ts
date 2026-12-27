@@ -1,76 +1,51 @@
-import Database from "better-sqlite3";
-import path from "path";
-import fs from "fs";
+import { Collection, Db, MongoClient } from "mongodb";
 
-const dataDir = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : path.resolve(process.cwd(), "data");
-fs.mkdirSync(dataDir, { recursive: true });
-export const db = new Database(path.join(dataDir, "krikbuzz.sqlite"));
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
+let client: MongoClient | undefined;
+let database: Db | undefined;
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    email TEXT UNIQUE NOT NULL,
-    password TEXT NOT NULL,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'fan',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+export function getDatabase(): Db {
+  if (!database) throw new Error("MongoDB has not been connected. Call connectDatabase() during startup.");
+  return database;
+}
+
+export async function connectDatabase(): Promise<Db> {
+  if (database) return database;
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error("MONGODB_URI is required. Add it to backend/.env.");
+
+  client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+  await client.connect();
+  await client.db("admin").command({ ping: 1 });
+  database = client.db(process.env.MONGODB_DB_NAME || "krikbuzz");
+
+  await Promise.all([
+    users().createIndex({ email: 1 }, { unique: true }),
+    balls().createIndex({ match_id: 1, seq: 1 }, { unique: true }),
+    predictions().createIndex({ match_id: 1, user_id: 1, innings: 1, over: 1 }, { unique: true }),
+    chatMessages().createIndex({ match_id: 1, id: 1 }),
+    inningsSummaries().createIndex({ match_id: 1, innings: 1 }, { unique: true })
+  ]);
+  return database;
+}
+
+export async function closeDatabase(): Promise<void> {
+  await client?.close();
+  client = undefined;
+  database = undefined;
+}
+
+export const users = (): Collection<any> => getDatabase().collection("users");
+export const matches = (): Collection<any> => getDatabase().collection("matches");
+export const balls = (): Collection<any> => getDatabase().collection("balls");
+export const predictions = (): Collection<any> => getDatabase().collection("predictions");
+export const chatMessages = (): Collection<any> => getDatabase().collection("chat_messages");
+export const inningsSummaries = (): Collection<any> => getDatabase().collection("innings_summaries");
+
+export async function nextSequence(name: string): Promise<number> {
+  const result = await getDatabase().collection<{ _id: string; seq: number }>("counters").findOneAndUpdate(
+    { _id: name },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" }
   );
-  CREATE TABLE IF NOT EXISTS matches (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    team_a TEXT NOT NULL,
-    team_b TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'live',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS balls (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    match_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    innings INTEGER NOT NULL DEFAULT 1,
-    over INTEGER NOT NULL,
-    ball INTEGER NOT NULL,
-    runs INTEGER NOT NULL,
-    wicket INTEGER NOT NULL DEFAULT 0,
-    striker TEXT NOT NULL,
-    bowler TEXT NOT NULL,
-    commentary TEXT NOT NULL,
-    timestamp TEXT NOT NULL,
-    UNIQUE(match_id, seq),
-    FOREIGN KEY(match_id) REFERENCES matches(id)
-  );
-  CREATE TABLE IF NOT EXISTS predictions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    match_id TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
-    innings INTEGER NOT NULL,
-    over INTEGER NOT NULL,
-    bucket TEXT NOT NULL,
-    score INTEGER,
-    UNIQUE(match_id, user_id, innings, over),
-    FOREIGN KEY(match_id) REFERENCES matches(id),
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-  CREATE TABLE IF NOT EXISTS chat_messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    match_id TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
-    text TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(match_id) REFERENCES matches(id),
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-  CREATE TABLE IF NOT EXISTS innings_summaries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    match_id TEXT NOT NULL,
-    innings INTEGER NOT NULL,
-    highlights TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(match_id, innings),
-    FOREIGN KEY(match_id) REFERENCES matches(id)
-  );
-`);
+  return result?.seq ?? 1;
+}

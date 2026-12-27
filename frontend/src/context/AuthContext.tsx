@@ -24,7 +24,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      setUser(JSON.parse(saved));
+      const savedUser = JSON.parse(saved);
+      setUser(savedUser);
+      setAuthLoading(false);
       api("/api/auth/me")
         .then((data) => {
           setUser(data.user);
