@@ -59,6 +59,11 @@ $env:PORT="3002"
 npm run dev
 ```
 
+
+ARCHITECTUR
+<img width="1206" height="575" alt="image" src="https://github.com/user-attachments/assets/a7075259-b11b-4d97-b35c-3fc6b606d88f" />
+
+
 With Redis and both instances running, verify cross-instance fan-out:
 
 ```powershell
